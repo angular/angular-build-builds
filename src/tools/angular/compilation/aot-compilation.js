@@ -165,6 +165,20 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
             await (0, profiling_1.profileAsync)('NG_ANALYZE_PROGRAM_FALLBACK', () => angularCompiler.analyzeAsync());
             angularTypeScriptProgram = angularProgram.getTsProgram();
         }
+        // Persist the analyzed incremental state so the next rebuild can reuse it. The Angular
+        // compiler only stores it as a side effect of requesting template diagnostics, which are
+        // skipped when type checking is disabled (`NG_BUILD_TYPE_CHECK=0`). Without this, every
+        // rebuild would start a fresh compilation that re-analyzes and re-emits the whole program.
+        // Emits recorded later via `recordSuccessfulEmit` update this same state object.
+        // The state is not overwritten when the stored state still carries type-check results of a
+        // prior build. The freshly analyzed state starts without type-check results and is only
+        // populated once template diagnostics are requested. Overwriting it on a rebuild without
+        // affected files (e.g. only `tsconfig.json` changed) would discard those results and force
+        // the next rebuild to type-check the whole program again.
+        const currentProgram = angularCompiler.getCurrentProgram();
+        if (!hasPriorTypeCheckResults(angularCompiler, currentProgram)) {
+            angularCompiler.incrementalStrategy.setIncrementalState(angularCompiler.incrementalCompilation.state, currentProgram);
+        }
         (0, angular_host_1.ensureSourceFileVersions)(angularTypeScriptProgram);
         let oldProgram = this.#state?.typeScriptProgram;
         let usingBuildInfo = false;
@@ -697,6 +711,19 @@ function populatePreviousDtsSignatures(oldProgram, modifiedFiles, filesWithoutDt
         compilerOptions.noEmit = prevNoEmit;
         compilerOptions.noEmitOnError = prevNoEmitOnError;
     }
+}
+/**
+ * Checks whether the incremental state stored for the given program still references the
+ * type-check results of a previously analyzed build.
+ */
+function hasPriorTypeCheckResults(angularCompiler, program) {
+    // The stored state is typed as the `IncrementalState` union. Only `DeltaIncrementalState`
+    // contains `lastAnalyzedState`. Because the `IncrementalStateKind` discriminant enum is not
+    // re-exported from `@angular/compiler-cli`, narrow the union via `'lastAnalyzedState' in state`.
+    const state = angularCompiler.incrementalStrategy.getIncrementalState(program);
+    return (state !== null &&
+        'lastAnalyzedState' in state &&
+        state.lastAnalyzedState.typeCheckResults !== null);
 }
 /**
  * Checks whether the analyzed Angular program contains any non-standalone `@Component`
