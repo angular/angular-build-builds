@@ -52,6 +52,7 @@ export declare function normalizeOptions(context: BuilderContext, projectName: s
     dumpVirtualFiles: boolean | undefined;
     listTests: boolean | undefined;
     preserveSymlinks: boolean;
+    conditions: string[] | undefined;
     polyfills: string[] | undefined;
     runnerConfig: string | boolean | undefined;
     runnerArgs: string[] | undefined;

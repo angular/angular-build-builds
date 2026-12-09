@@ -6,9 +6,15 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import type { BuilderContext } from '@angular-devkit/architect';
+import type { ApplicationBuilderInternalOptions } from '../application/options';
 import { Schema as KarmaBuilderOptions } from './schema';
+/**
+ * Karma builder options that are not part of the builder schema.
+ * They are set by the unit-test builder from the build target.
+ */
+export type KarmaBuilderInternalOptions = KarmaBuilderOptions & Pick<ApplicationBuilderInternalOptions, 'conditions'>;
 export type NormalizedKarmaBuilderOptions = ReturnType<typeof normalizeOptions>;
-export declare function normalizeOptions(context: BuilderContext, options: KarmaBuilderOptions): {
+export declare function normalizeOptions(context: BuilderContext, options: KarmaBuilderInternalOptions): {
     sourceMap: import("./schema").SourceMapUnion | undefined;
     karmaConfig: string | undefined;
     reporters: string[] | undefined;
@@ -39,4 +45,5 @@ export declare function normalizeOptions(context: BuilderContext, options: Karma
     styles?: import("./schema").StyleElement[];
     tsConfig: string;
     webWorkerTsConfig?: string;
+    conditions?: string[] | undefined;
 };

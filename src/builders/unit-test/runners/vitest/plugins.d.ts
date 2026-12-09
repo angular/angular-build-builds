@@ -32,10 +32,24 @@ interface VitestConfigPluginOptions {
     watch: boolean;
     isolate: boolean | undefined;
     preserveSymlinks?: boolean;
+    /** The `conditions` option of the build target. */
+    conditions?: string[];
     /** Vitest project options from the `runnerArgs` builder option. */
     runnerArgOptions?: Record<string, unknown>;
 }
 export declare function createVitestConfigPlugin(options: VitestConfigPluginOptions): Promise<Vite.Plugin>;
+/**
+ * Creates a plugin that resolves packages with the same conditions as the test build.
+ *
+ * Vitest adds its own default conditions (`node` and `development|production`) in a `pre` plugin,
+ * and Vite concatenates the conditions of each configuration. The conditions are replaced in a
+ * `post` hook instead, so that the `conditions` build option, including an empty list, applies
+ * as it does in the build.
+ *
+ * @param customConditions The `conditions` option of the build target.
+ * @param browser Whether the tests run in a browser.
+ */
+export declare function createPackageConditionsPlugin(customConditions: string[] | undefined, browser: boolean): Vite.Plugin;
 /**
  * Rebases a file path from `fromRoot` to `toRoot` in POSIX format.
  *

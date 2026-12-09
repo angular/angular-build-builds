@@ -156,6 +156,7 @@ async function setupBuildOptions(options, context, projectSourceRoot, outputPath
         tsConfig: options.tsConfig,
         outputPath,
         preserveSymlinks: options.preserveSymlinks,
+        conditions: options.conditions,
         aot: options.aot,
         index: false,
         outputHashing: schema_1.OutputHashing.None,

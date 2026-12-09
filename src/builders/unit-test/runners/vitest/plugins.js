@@ -44,6 +44,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createVitestConfigPlugin = createVitestConfigPlugin;
+exports.createPackageConditionsPlugin = createPackageConditionsPlugin;
 exports.rebasePath = rebasePath;
 exports.createVitestPlugins = createVitestPlugins;
 const node_assert_1 = __importDefault(require("node:assert"));
@@ -52,6 +53,7 @@ const node_os_1 = require("node:os");
 const node_path_1 = __importDefault(require("node:path"));
 const assets_middleware_1 = require("../../../../tools/vite/middlewares/assets-middleware");
 const path_1 = require("../../../../utils/path");
+const resolve_conditions_1 = require("../../../../utils/resolve-conditions");
 const resolve_project_1 = require("../../../../utils/resolve-project");
 const browser_provider_1 = require("./browser-provider");
 async function findTestEnvironment(projectResolver) {
@@ -210,10 +212,10 @@ async function createVitestConfigPlugin(options) {
                 },
                 resolve: {
                     mainFields: ['es2020', 'module', 'main'],
-                    conditions: ['es2015', 'es2020', 'module', ...(browser ? ['browser'] : [])],
                     preserveSymlinks: options.preserveSymlinks,
                 },
             };
+            projectPlugins.push(createPackageConditionsPlugin(options.conditions, !!browser || !!testConfig?.browser?.enabled));
             const { optimizeDeps, resolve } = config;
             const projectOverrides = {
                 extends: false,
@@ -250,6 +252,46 @@ async function createVitestConfigPlugin(options) {
                     projects: [projectConfig],
                 },
             };
+        },
+    };
+}
+/**
+ * Creates a plugin that resolves packages with the same conditions as the test build.
+ *
+ * Vitest adds its own default conditions (`node` and `development|production`) in a `pre` plugin,
+ * and Vite concatenates the conditions of each configuration. The conditions are replaced in a
+ * `post` hook instead, so that the `conditions` build option, including an empty list, applies
+ * as it does in the build.
+ *
+ * @param customConditions The `conditions` option of the build target.
+ * @param browser Whether the tests run in a browser.
+ */
+function createPackageConditionsPlugin(customConditions, browser) {
+    // The test build is never optimized.
+    const optimization = false;
+    return {
+        name: 'angular:vitest-package-conditions',
+        enforce: 'post',
+        config: {
+            order: 'post',
+            handler(config) {
+                // Tests run in the `client` environment, except for the `node` test environment,
+                // which runs them in the `ssr` environment.
+                config.resolve ??= {};
+                config.resolve.conditions = (0, resolve_conditions_1.getPackageConditions)({
+                    platform: browser ? 'browser' : 'node',
+                    customConditions,
+                    optimization,
+                });
+                config.environments ??= {};
+                const ssr = (config.environments['ssr'] ??= {});
+                ssr.resolve ??= {};
+                ssr.resolve.conditions = (0, resolve_conditions_1.getPackageConditions)({
+                    platform: 'node',
+                    customConditions,
+                    optimization,
+                });
+            },
         },
     };
 }
