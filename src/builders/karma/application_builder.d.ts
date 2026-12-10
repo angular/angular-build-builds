@@ -6,6 +6,6 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import type { BuilderContext, BuilderOutput } from '@angular-devkit/architect';
-import { Schema as KarmaBuilderOptions } from './schema';
+import { KarmaBuilderInternalOptions } from './options';
 import type { KarmaBuilderTransformsOptions } from './index';
-export declare function execute(options: KarmaBuilderOptions, context: BuilderContext, transforms?: KarmaBuilderTransformsOptions): AsyncIterable<BuilderOutput>;
+export declare function execute(options: KarmaBuilderInternalOptions, context: BuilderContext, transforms?: KarmaBuilderTransformsOptions): AsyncIterable<BuilderOutput>;

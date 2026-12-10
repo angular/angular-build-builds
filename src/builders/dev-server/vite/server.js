@@ -40,6 +40,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getDevServerConditions = getDevServerConditions;
 exports.setupServer = setupServer;
 const promises_1 = require("node:fs/promises");
 const node_path_1 = require("node:path");
@@ -47,6 +48,8 @@ const plugins_1 = require("../../../tools/vite/plugins");
 const utils_1 = require("../../../tools/vite/utils");
 const utils_2 = require("../../../utils");
 const hash_1 = require("../../../utils/hash");
+const resolve_conditions_1 = require("../../../utils/resolve-conditions");
+const schema_1 = require("../../application/schema");
 async function createServerConfig(serverOptions, assets, ssrMode, preTransformRequests, cacheDir) {
     const proxy = await (0, utils_2.loadProxyConfiguration)(serverOptions.workspaceRoot, serverOptions.proxyConfig);
     // Files used for SSR warmup.
@@ -103,8 +106,26 @@ async function createServerConfig(serverOptions, assets, ssrMode, preTransformRe
     }
     return server;
 }
-function createSsrConfig(externalMetadata, serverOptions, prebundleTransformer, prebundleLoaderExtensions, thirdPartySourcemaps, define, target) {
+/**
+ * Returns the package resolution conditions of the dev server for the given build options.
+ *
+ * Vite would otherwise use its own default conditions, which select the `development` or
+ * `production` condition from `process.env.NODE_ENV` and ignore the `conditions` build option.
+ */
+function getDevServerConditions(browserOptions) {
+    const options = {
+        customConditions: browserOptions.conditions,
+        optimization: (0, utils_2.normalizeOptimization)(browserOptions.optimization).scripts,
+    };
+    const isNeutralServer = typeof browserOptions.ssr === 'object' && browserOptions.ssr?.platform === schema_1.Platform.Neutral;
     return {
+        browser: (0, resolve_conditions_1.getPackageConditions)({ ...options, platform: 'browser' }),
+        server: (0, resolve_conditions_1.getPackageConditions)({ ...options, platform: isNeutralServer ? undefined : 'node' }),
+    };
+}
+function createSsrConfig(externalMetadata, serverOptions, prebundleTransformer, prebundleLoaderExtensions, thirdPartySourcemaps, define, target, conditions) {
+    return {
+        resolve: { conditions },
         // Note: `true` and `/.*/` have different sematics. When true, the `external` option is ignored.
         noExternal: /.*/,
         // Exclude any Node.js built in module and provided dependencies (currently build defined externals)
@@ -127,7 +148,7 @@ function createSsrConfig(externalMetadata, serverOptions, prebundleTransformer, 
         }),
     };
 }
-async function setupServer(serverOptions, outputFiles, assets, preserveSymlinks, externalMetadata, ssrMode, prebundleTransformer, target, componentStyles, templateUpdates, prebundleLoaderExtensions, define, extensionMiddleware, indexHtmlTransformer, thirdPartySourcemaps = false) {
+async function setupServer(serverOptions, outputFiles, assets, preserveSymlinks, externalMetadata, ssrMode, prebundleTransformer, target, componentStyles, templateUpdates, prebundleLoaderExtensions, conditions, define, extensionMiddleware, indexHtmlTransformer, thirdPartySourcemaps = false) {
     await (0, hash_1.initializeHash)();
     const { normalizePath } = (await Promise.resolve(`${'vite'}`).then(s => __importStar(require(s))));
     // Path will not exist on disk and only used to provide separate path for Vite requests
@@ -166,6 +187,7 @@ async function setupServer(serverOptions, outputFiles, assets, preserveSymlinks,
         base: serverOptions.servePath,
         resolve: {
             mainFields: ['es2020', 'browser', 'module', 'main'],
+            conditions: conditions.browser,
             preserveSymlinks,
         },
         dev: {
@@ -177,7 +199,7 @@ async function setupServer(serverOptions, outputFiles, assets, preserveSymlinks,
         },
         ssr: ssrMode === plugins_1.ServerSsrMode.NoSsr
             ? undefined
-            : createSsrConfig(externalMetadata, serverOptions, prebundleTransformer, prebundleLoaderExtensions, thirdPartySourcemaps, define, target),
+            : createSsrConfig(externalMetadata, serverOptions, prebundleTransformer, prebundleLoaderExtensions, thirdPartySourcemaps, define, target, conditions.server),
         plugins: [
             (0, plugins_1.createAngularSetupMiddlewaresPlugin)({
                 outputFiles,

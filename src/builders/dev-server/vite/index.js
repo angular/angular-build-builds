@@ -333,7 +333,7 @@ async function* serveWithVite(serverOptions, builderName, builderAction, context
                 }
             }
             // Setup server and start listening
-            const serverConfiguration = await (0, server_1.setupServer)(serverOptions, generatedFiles, assetFiles, browserOptions.preserveSymlinks, externalMetadata, ssrMode, prebundleTransformer, target, componentStyles, templateUpdates, loader, {
+            const serverConfiguration = await (0, server_1.setupServer)(serverOptions, generatedFiles, assetFiles, browserOptions.preserveSymlinks, externalMetadata, ssrMode, prebundleTransformer, target, componentStyles, templateUpdates, loader, (0, server_1.getDevServerConditions)(browserOptions), {
                 ...browserOptions.define,
                 'ngServerMode': 'false',
                 'ngJitMode': browserOptions.aot ? 'false' : 'true',

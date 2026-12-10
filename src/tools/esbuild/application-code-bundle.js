@@ -21,6 +21,7 @@ const schema_1 = require("../../builders/application/schema");
 const environment_options_1 = require("../../utils/environment-options");
 const hash_1 = require("../../utils/hash");
 const path_1 = require("../../utils/path");
+const resolve_conditions_1 = require("../../utils/resolve-conditions");
 const manifest_1 = require("../../utils/server-rendering/manifest");
 const compiler_plugin_1 = require("./angular/compiler-plugin");
 const angular_localize_init_warning_plugin_1 = require("./angular-localize-init-warning-plugin");
@@ -389,28 +390,15 @@ function getEsBuildCommonOptions(options) {
         const i18nHash = Object.values(i18nOptions.locales).reduce((data, locale) => data + locale.files.map((file) => file.integrity || '').join('|'), '');
         footer = { js: `/**i18n:${(0, hash_1.calculateHash)(i18nHash)}*/` };
     }
-    // Core conditions that are always included
-    const conditions = [
-        // Required to support rxjs 7.x which will use es5 code if this condition is not present
-        'es2015',
-        'es2020',
-    ];
-    // The pre-linked code is not used with JIT for two reasons:
-    // 1) The pre-linked code may not have the metadata included that is required for JIT
-    // 2) The CLI is otherwise setup to use runtime linking for JIT to match the application template compilation
-    if (!jit) {
-        // The pre-linked package condition is based on the framework version.
-        // Currently this is specific to each patch version of the framework.
-        conditions.push('angular:linked-' + frameworkVersion);
-    }
-    // Append custom conditions if present
-    if (customConditions) {
-        conditions.push(...customConditions);
-    }
-    else {
-        // Include default conditions
-        conditions.push('module', optimizationOptions.scripts ? 'production' : 'development');
-    }
+    // esbuild adds the platform condition itself.
+    const conditions = (0, resolve_conditions_1.getPackageConditions)({
+        // The pre-linked code is not used with JIT for two reasons:
+        // 1) The pre-linked code may not have the metadata included that is required for JIT
+        // 2) The CLI is otherwise setup to use runtime linking for JIT to match the application template compilation
+        frameworkVersion: jit ? undefined : frameworkVersion,
+        customConditions,
+        optimization: optimizationOptions.scripts,
+    });
     const plugins = [
         (0, loader_import_attribute_plugin_1.createLoaderImportAttributePlugin)(),
         (0, sourcemap_ignorelist_plugin_1.createSourcemapIgnorelistPlugin)(),

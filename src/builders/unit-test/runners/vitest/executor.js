@@ -344,6 +344,7 @@ class VitestExecutor {
                     watch,
                     isolate: this.options.isolate,
                     preserveSymlinks: this.options.preserveSymlinks,
+                    conditions: this.options.conditions,
                 }),
             ],
         };

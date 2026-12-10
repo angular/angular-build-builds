@@ -116,6 +116,7 @@ class KarmaExecutor {
             watch: unitTestOptions.watch,
             poll: buildTargetOptions.poll,
             preserveSymlinks: unitTestOptions.preserveSymlinks ?? buildTargetOptions.preserveSymlinks,
+            conditions: unitTestOptions.conditions,
             browsers: unitTestOptions.browsers?.join(','),
             codeCoverage: unitTestOptions.coverage.enabled,
             codeCoverageExclude: unitTestOptions.coverage.exclude,
@@ -162,7 +163,7 @@ class KarmaExecutor {
                 return options;
             },
         };
-        const { execute } = await Promise.resolve().then(() => __importStar(require('../../../karma')));
+        const { execute } = await Promise.resolve().then(() => __importStar(require('../../../karma/application_builder')));
         yield* execute(karmaOptions, context, transformOptions);
     }
     async [Symbol.asyncDispose]() {
