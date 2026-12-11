@@ -57,10 +57,12 @@ let serverURL = launch_server_1.DEFAULT_URL;
 async function renderPage(url, angularServerApp) {
     const response = await angularServerApp.handle(new Request(new URL(url, serverURL), { signal: AbortSignal.timeout(30_000) }));
     if (!response) {
-        return null;
+        return { content: null };
     }
     const location = response.headers.get('Location');
-    return location ? (0, utils_1.generateRedirectStaticPage)(location) : response.text();
+    return location
+        ? { content: (0, utils_1.generateRedirectStaticPage)(location), redirectTo: location }
+        : { content: await response.text() };
 }
 /**
  * Renders routes in batch or individual URL.
@@ -73,11 +75,11 @@ async function renderPages(urls) {
     const results = [];
     for (const currentUrl of urls) {
         try {
-            const content = await renderPage(currentUrl, angularServerApp);
+            const { content, redirectTo } = await renderPage(currentUrl, angularServerApp);
             if (content === null) {
                 throw new Error('The content returned was empty.');
             }
-            results.push({ url: currentUrl, content });
+            results.push({ url: currentUrl, content, redirectTo });
         }
         catch (err) {
             (0, error_1.assertIsError)(err);

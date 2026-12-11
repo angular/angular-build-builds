@@ -15,6 +15,8 @@ export interface RenderWorkerData extends ESMInMemoryFileLoaderWorkerData {
 export type RenderResultItem = {
     url: string;
     content: string;
+    /** The redirect target when the route was rendered as a redirect page. */
+    redirectTo?: string;
 } | {
     url: string;
     error: string;

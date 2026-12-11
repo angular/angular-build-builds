@@ -29,6 +29,7 @@ type AppShellOptions = NormalizedApplicationBuildOptions['appShellOptions'];
 type PrerenderOutput = Record<string, {
     content: string;
     appShellRoute: boolean;
+    redirectTo?: string;
 }>;
 export declare function prerenderPages(workspaceRoot: string, baseHref: string, appShellOptions: AppShellOptions | undefined, prerenderOptions: PrerenderOptions | undefined, outputFiles: Readonly<BuildOutputFile[]>, assets: Readonly<BuildOutputAsset[]>, outputMode: OutputMode | undefined, sourcemap?: boolean, maxThreads?: number): Promise<{
     output: PrerenderOutput;

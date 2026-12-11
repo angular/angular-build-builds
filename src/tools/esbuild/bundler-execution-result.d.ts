@@ -38,6 +38,8 @@ export interface ExternalResultMetadata {
 }
 export type PrerenderedRoutesRecord = Record<string, {
     headers?: Record<string, string>;
+    /** The redirect target when the route was prerendered as a redirect page. */
+    redirectTo?: string;
 }>;
 /**
  * Represents the result of a single builder execute call.

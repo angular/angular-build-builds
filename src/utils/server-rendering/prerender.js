@@ -114,7 +114,11 @@ async function prerenderPages(workspaceRoot, baseHref, appShellOptions, prerende
     for (const metadata of serializableRouteTreeNodeForPrerender) {
         const outPath = getRouteOutPath(metadata.route, baseHrefPathnameWithLeadingSlash, prerenderOptions?.format);
         if (output[outPath]) {
-            prerenderedRoutes[metadata.route] = { headers: metadata.headers };
+            const { redirectTo } = output[outPath];
+            prerenderedRoutes[metadata.route] = {
+                headers: metadata.headers,
+                ...(redirectTo !== undefined && { redirectTo }),
+            };
         }
     }
     return {
@@ -138,7 +142,11 @@ async function renderPages(baseHref, sourcemap, serializableRouteTreeNode, maxTh
         const routeWithoutBaseHref = getRouteWithoutBaseHref(route, baseHrefPathnameWithLeadingSlash);
         const outPath = getRouteOutPath(route, baseHrefPathnameWithLeadingSlash, format);
         if (typeof redirectTo === 'string') {
-            output[outPath] = { content: (0, utils_2.generateRedirectStaticPage)(redirectTo), appShellRoute: false };
+            output[outPath] = {
+                content: (0, utils_2.generateRedirectStaticPage)(redirectTo),
+                appShellRoute: false,
+                redirectTo,
+            };
             continue;
         }
         routesToRender.push({
@@ -199,6 +207,7 @@ async function renderPages(baseHref, sourcemap, serializableRouteTreeNode, maxTh
                         output[routeInfo.outPath] = {
                             content: result.content,
                             appShellRoute: routeInfo.isAppShell,
+                            ...(result.redirectTo !== undefined && { redirectTo: result.redirectTo }),
                         };
                     }
                 }
