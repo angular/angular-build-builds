@@ -518,8 +518,9 @@ export type ScriptClass = {
  */
 export type Security = {
     /**
-     * A list of hostnames that are allowed to access the server-side application. For more
-     * information, see
+     * A list of hostnames that are allowed to access the server-side application. Entries may
+     * include an optional port, such as `example.com:443` or `*.example.com:8443`. Omitting the
+     * port allows any port for that host. For more information, see
      * https://angular.dev/best-practices/security#preventing-server-side-request-forgery-ssrf.
      */
     allowedHosts?: string[];
