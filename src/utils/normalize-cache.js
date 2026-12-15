@@ -11,7 +11,7 @@ exports.normalizeCacheOptions = normalizeCacheOptions;
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 /** Version placeholder is replaced during the build process with actual package version */
-const VERSION = '22.4.0-next.0+sha-b1f4f20';
+const VERSION = '22.4.0-next.1+sha-885efed';
 function hasCacheMetadata(value) {
     return (!!value &&
         typeof value === 'object' &&
