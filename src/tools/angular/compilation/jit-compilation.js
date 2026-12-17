@@ -49,7 +49,7 @@ const typescript_1 = __importDefault(require("typescript"));
 const profiling_1 = require("../../../utils/profiling");
 const angular_host_1 = require("../angular-host");
 const jit_resource_transformer_1 = require("../transformers/jit-resource-transformer");
-const lazy_routes_transformer_1 = require("../transformers/lazy-routes-transformer");
+const transform_1 = require("../transformers/transform");
 const web_worker_transformer_1 = require("../transformers/web-worker-transformer");
 const angular_compilation_1 = require("./angular-compilation");
 const typescript_compilation_1 = require("./typescript-compilation");
@@ -114,6 +114,13 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
         const { compilerHost, typeScriptProgram, constructorParametersDownlevelTransform, replaceResourcesTransform, webWorkerTransform, } = this.#state;
         const compilerOptions = typeScriptProgram.getCompilerOptions();
         const buildInfoFilename = compilerOptions.tsBuildInfoFile ?? '.tsbuildinfo';
+        const postEmitTransformOptions = !this.browserOnlyBuild
+            ? {
+                isJavaScript: true,
+                sourcemap: !!compilerOptions.inlineSourceMap,
+                lazyRoutes: (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
+            }
+            : undefined;
         const emittedFiles = [];
         const writeFileCallback = (filename, contents, _a, _b, sourceFiles) => {
             if (!sourceFiles?.length && filename.endsWith(buildInfoFilename)) {
@@ -122,7 +129,11 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
                 return;
             }
             (0, node_assert_1.default)(sourceFiles?.length === 1, 'Invalid TypeScript program emit for ' + filename);
-            emittedFiles.push({ filename: sourceFiles[0].fileName, contents });
+            const sourceFilename = sourceFiles[0].fileName;
+            const emittedContents = !filename.endsWith('.map') && postEmitTransformOptions
+                ? (0, transform_1.transformAngularCode)(sourceFilename, contents, postEmitTransformOptions)
+                : contents;
+            emittedFiles.push({ filename: sourceFilename, contents: emittedContents });
         };
         const transformers = {
             before: [
@@ -131,9 +142,6 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
                 webWorkerTransform,
             ],
         };
-        if (!this.browserOnlyBuild) {
-            transformers.before.push((0, lazy_routes_transformer_1.lazyRoutesTransformer)(compilerOptions, compilerHost));
-        }
         // TypeScript will loop until there are no more affected files in the program
         while (typeScriptProgram.emitNextAffectedFile(writeFileCallback, undefined, undefined, transformers)) {
             /* empty */

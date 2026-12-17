@@ -44,6 +44,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TypeScriptCompilation = void 0;
+exports.createLazyRoutesTransformOptions = createLazyRoutesTransformOptions;
+const node_assert_1 = __importDefault(require("node:assert"));
 const typescript_1 = __importDefault(require("typescript"));
 const path_1 = require("../../../utils/path");
 const profiling_1 = require("../../../utils/profiling");
@@ -161,4 +163,16 @@ class TypeScriptCompilation extends angular_compilation_1.AngularCompilation {
     }
 }
 exports.TypeScriptCompilation = TypeScriptCompilation;
+/**
+ * Creates {@link LazyRoutesTransformOptions} backed by TypeScript's module resolution API.
+ */
+function createLazyRoutesTransformOptions(compilerOptions, compilerHost) {
+    (0, node_assert_1.default)(typeof compilerOptions.basePath === 'string', 'compilerOptions.basePath should be a string.');
+    const basePath = compilerOptions.basePath;
+    const moduleResolutionCache = compilerHost.getModuleResolutionCache?.();
+    return {
+        basePath,
+        resolveModule: (specifier, containingFile) => typescript_1.default.resolveModuleName(specifier, containingFile, compilerOptions, compilerHost, moduleResolutionCache).resolvedModule?.resolvedFileName,
+    };
+}
 //# sourceMappingURL=typescript-compilation.js.map

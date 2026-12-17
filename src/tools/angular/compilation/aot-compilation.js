@@ -19,7 +19,7 @@ const environment_options_1 = require("../../../utils/environment-options");
 const profiling_1 = require("../../../utils/profiling");
 const angular_host_1 = require("../angular-host");
 const jit_bootstrap_transformer_1 = require("../transformers/jit-bootstrap-transformer");
-const lazy_routes_transformer_1 = require("../transformers/lazy-routes-transformer");
+const transform_1 = require("../transformers/transform");
 const web_worker_transformer_1 = require("../transformers/web-worker-transformer");
 const angular_compilation_1 = require("./angular-compilation");
 const hmr_candidates_1 = require("./hmr-candidates");
@@ -371,6 +371,13 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
         const compilerOptions = typeScriptProgram.getCompilerOptions();
         const emitDeclarations = !!compilerOptions.declaration;
         const buildInfoFilename = compilerOptions.tsBuildInfoFile ?? '.tsbuildinfo';
+        const postEmitTransformOptions = !emitDeclarations && !this.browserOnlyBuild
+            ? {
+                isJavaScript: useTypeScriptTranspilation,
+                sourcemap: !!compilerOptions.inlineSourceMap,
+                lazyRoutes: (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
+            }
+            : undefined;
         const emittedFiles = new Map();
         const emittedSourceFiles = new Set();
         const writeFileCallback = (filename, contents, _a, _b, sourceFiles) => {
@@ -394,15 +401,15 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
                 emittedDtsSourceFiles.add(sourceFile);
             }
             const targetFilename = emitDeclarations ? filename : sourceFile.fileName;
-            emittedFiles.set(targetFilename, { filename: targetFilename, contents });
+            const emittedContents = !isMap && !isDts && postEmitTransformOptions
+                ? (0, transform_1.transformAngularCode)(sourceFile.fileName, contents, postEmitTransformOptions)
+                : contents;
+            emittedFiles.set(targetFilename, { filename: targetFilename, contents: emittedContents });
         };
         const transformers = angularCompiler.prepareEmit().transformers;
         if (!emitDeclarations) {
             transformers.before ??= [];
             transformers.before.push((0, jit_bootstrap_transformer_1.replaceBootstrap)(() => typeScriptProgram.getProgram().getTypeChecker()), webWorkerTransform);
-            if (!this.browserOnlyBuild) {
-                transformers.before.push((0, lazy_routes_transformer_1.lazyRoutesTransformer)(compilerOptions, compilerHost));
-            }
         }
         else if (transformers.before?.length && transformers.afterDeclarations?.length) {
             ensurePreDeclarationTransformers(transformers);
@@ -474,6 +481,9 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
                         emittedFiles.set(mapFilename, { filename: mapFilename, contents: printResult.map });
                     }
                 }
+            }
+            if (postEmitTransformOptions) {
+                contents = (0, transform_1.transformAngularCode)(sourceFile.fileName, contents, postEmitTransformOptions);
             }
             angularCompiler.incrementalCompilation.recordSuccessfulEmit(sourceFile);
             emittedSourceFiles.add(sourceFile);

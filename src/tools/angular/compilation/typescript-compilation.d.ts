@@ -8,6 +8,7 @@
 import type * as ng from '@angular/compiler-cli';
 import type { PartialMessage } from 'esbuild';
 import ts from 'typescript';
+import type { LazyRoutesTransformOptions } from '../transformers/lazy-routes-transformer';
 import { AngularCompilation, DiagnosticModes } from './angular-compilation';
 import { type CompilerOptionOverrides } from './compiler-options';
 export interface TransformedConfiguration {
@@ -31,3 +32,7 @@ export declare abstract class TypeScriptCompilation extends AngularCompilation {
         warnings?: PartialMessage[];
     }>;
 }
+/**
+ * Creates {@link LazyRoutesTransformOptions} backed by TypeScript's module resolution API.
+ */
+export declare function createLazyRoutesTransformOptions(compilerOptions: ts.CompilerOptions, compilerHost: ts.CompilerHost): LazyRoutesTransformOptions;
