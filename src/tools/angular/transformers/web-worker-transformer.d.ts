@@ -5,13 +5,20 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-import ts from 'typescript';
+import { type AngularTransformContext } from './transform-utils';
 /**
- * Creates a TypeScript Transformer to process Worker and SharedWorker entry points and transform
- * the URL instances to reference the built and bundled worker code. This uses a callback process
- * similar to the component stylesheets to allow the main esbuild plugin to process files as needed.
- * Unsupported worker expressions will be left in their origin form.
- * @param getTypeChecker A function that returns a TypeScript TypeChecker instance for the program.
- * @returns A TypeScript transformer factory.
+ * Callback that processes a discovered web worker entry point and returns the replacement
+ * specifier to emit (or the original `file` if it should remain unchanged).
  */
-export declare function createWorkerTransformer(fileProcessor: (file: string, importer: string) => string): ts.TransformerFactory<ts.SourceFile>;
+export type WebWorkerFileProcessor = (file: string, importer: string) => string;
+/**
+ * Fast-path check for whether source code may contain a `Worker` or `SharedWorker` instantiation
+ * referencing `import.meta.url`.
+ */
+export declare function mightContainWebWorker(code: string): boolean;
+/**
+ * Processes `Worker` and `SharedWorker` entry points referencing `new URL(..., import.meta.url)`
+ * and rewrites their URL string arguments to the bundled worker path returned by `fileProcessor`.
+ * Unsupported worker expressions are left in their original form.
+ */
+export declare function applyWebWorkerTransform(context: AngularTransformContext, fileProcessor: WebWorkerFileProcessor): void;

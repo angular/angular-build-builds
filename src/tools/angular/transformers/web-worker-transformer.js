@@ -6,89 +6,76 @@
  * Use of this source code is governed by an MIT-style license that can be
  * found in the LICENSE file at https://angular.dev/license
  */
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.createWorkerTransformer = createWorkerTransformer;
-const typescript_1 = __importDefault(require("typescript"));
+exports.mightContainWebWorker = mightContainWebWorker;
+exports.applyWebWorkerTransform = applyWebWorkerTransform;
+const transform_utils_1 = require("./transform-utils");
 /**
- * Creates a TypeScript Transformer to process Worker and SharedWorker entry points and transform
- * the URL instances to reference the built and bundled worker code. This uses a callback process
- * similar to the component stylesheets to allow the main esbuild plugin to process files as needed.
- * Unsupported worker expressions will be left in their origin form.
- * @param getTypeChecker A function that returns a TypeScript TypeChecker instance for the program.
- * @returns A TypeScript transformer factory.
+ * Fast-path check for whether source code may contain a `Worker` or `SharedWorker` instantiation
+ * referencing `import.meta.url`.
  */
-function createWorkerTransformer(fileProcessor) {
-    return (context) => {
-        const nodeFactory = context.factory;
-        const visitNode = (node) => {
-            // Check if the node is a valid new expression for a Worker or SharedWorker
+function mightContainWebWorker(code) {
+    return code.includes('Worker') && code.includes('import.meta');
+}
+/**
+ * Processes `Worker` and `SharedWorker` entry points referencing `new URL(..., import.meta.url)`
+ * and rewrites their URL string arguments to the bundled worker path returned by `fileProcessor`.
+ * Unsupported worker expressions are left in their original form.
+ */
+function applyWebWorkerTransform(context, fileProcessor) {
+    if (context.getModule().importMetas.length === 0) {
+        return;
+    }
+    const visitor = new context.Visitor({
+        NewExpression(node) {
+            // Check if the node is a valid new expression for a Worker or SharedWorker.
             // TODO: Add global scope check
-            if (!typescript_1.default.isNewExpression(node) ||
-                !typescript_1.default.isIdentifier(node.expression) ||
-                (node.expression.text !== 'Worker' && node.expression.text !== 'SharedWorker')) {
-                // Visit child nodes of non-Worker expressions
-                return typescript_1.default.visitEachChild(node, visitNode, context);
+            if (node.callee.type !== 'Identifier' ||
+                (node.callee.name !== 'Worker' && node.callee.name !== 'SharedWorker')) {
+                return;
             }
-            // Worker should have atleast one argument but not more than two
-            if (!node.arguments || node.arguments.length < 1 || node.arguments.length > 2) {
-                return node;
+            // Worker should have at least one argument and no more than two.
+            if (node.arguments.length < 1 || node.arguments.length > 2) {
+                return;
             }
-            // First argument must be a new URL expression
+            // First argument must be a `new URL(...)` expression (excludes spread arguments).
+            // TODO: Add global scope check
             const workerUrlNode = node.arguments[0];
-            // TODO: Add global scope check
-            if (!typescript_1.default.isNewExpression(workerUrlNode) ||
-                !typescript_1.default.isIdentifier(workerUrlNode.expression) ||
-                workerUrlNode.expression.text !== 'URL') {
-                return node;
+            if (workerUrlNode.type !== 'NewExpression' ||
+                workerUrlNode.callee.type !== 'Identifier' ||
+                workerUrlNode.callee.name !== 'URL' ||
+                workerUrlNode.arguments.length !== 2) {
+                return;
             }
-            // URL must have 2 arguments
-            if (!workerUrlNode.arguments || workerUrlNode.arguments.length !== 2) {
-                return node;
+            // URL arguments must be a string literal (or no-substitution template literal) and `import.meta.url`.
+            const fileArg = workerUrlNode.arguments[0];
+            const filePath = (0, transform_utils_1.getStringLiteralValue)(fileArg);
+            if (filePath === undefined) {
+                return;
             }
-            // URL arguments must be a string and then `import.meta.url`
-            if (!typescript_1.default.isStringLiteralLike(workerUrlNode.arguments[0]) ||
-                !typescript_1.default.isPropertyAccessExpression(workerUrlNode.arguments[1]) ||
-                !typescript_1.default.isMetaProperty(workerUrlNode.arguments[1].expression) ||
-                workerUrlNode.arguments[1].name.text !== 'url') {
-                return node;
+            const baseArg = workerUrlNode.arguments[1];
+            if (baseArg.type !== 'MemberExpression' ||
+                baseArg.computed ||
+                baseArg.optional ||
+                baseArg.object.type !== 'MetaProperty' ||
+                baseArg.object.meta.name !== 'import' ||
+                baseArg.object.property.name !== 'meta' ||
+                baseArg.property.type !== 'Identifier' ||
+                baseArg.property.name !== 'url') {
+                return;
             }
-            const filePath = workerUrlNode.arguments[0].text;
-            const importer = node.getSourceFile().fileName;
-            // Process the file
-            const replacementPath = fileProcessor(filePath, importer);
-            // Update if the path changed
-            if (replacementPath !== filePath) {
-                return nodeFactory.updateNewExpression(node, node.expression, node.typeArguments, 
-                // Update Worker arguments
-                typescript_1.default.setTextRange(nodeFactory.createNodeArray([
-                    nodeFactory.updateNewExpression(workerUrlNode, workerUrlNode.expression, workerUrlNode.typeArguments, 
-                    // Update URL arguments
-                    typescript_1.default.setTextRange(nodeFactory.createNodeArray([
-                        nodeFactory.createStringLiteral(replacementPath),
-                        workerUrlNode.arguments[1],
-                    ], workerUrlNode.arguments.hasTrailingComma), workerUrlNode.arguments)),
-                    // Use the second Worker argument (options) if present.
-                    // Otherwise create a default options object for module Workers.
-                    node.arguments[1] ??
-                        nodeFactory.createObjectLiteralExpression([
-                            nodeFactory.createPropertyAssignment('type', nodeFactory.createStringLiteral('module')),
-                        ]),
-                ], node.arguments.hasTrailingComma), node.arguments));
+            const replacementPath = fileProcessor(filePath, context.filename);
+            if (replacementPath === filePath) {
+                return;
             }
-            else {
-                return node;
+            context.source.overwrite(fileArg.start, fileArg.end, JSON.stringify(replacementPath));
+            if (node.arguments.length === 1) {
+                // Insert after the URL argument (before any trailing comma or comment) so the default
+                // module options object remains valid syntax.
+                context.source.appendRight(workerUrlNode.end, ', { type: "module" }');
             }
-        };
-        return (sourceFile) => {
-            // Skip transformer if there are no Workers
-            if (!sourceFile.text.includes('Worker')) {
-                return sourceFile;
-            }
-            return typescript_1.default.visitEachChild(sourceFile, visitNode, context);
-        };
-    };
+        },
+    });
+    visitor.visit(context.getProgram());
 }
 //# sourceMappingURL=web-worker-transformer.js.map

@@ -6,6 +6,7 @@
  * found in the LICENSE file at https://angular.dev/license
  */
 import { type LazyRoutesTransformOptions } from './lazy-routes-transformer';
+import { type WebWorkerFileProcessor } from './web-worker-transformer';
 export interface AngularTransformOptions {
     /** Whether `code` has already been transpiled to JavaScript (even if `filename` ends in `.ts`). */
     isJavaScript?: boolean;
@@ -13,6 +14,8 @@ export interface AngularTransformOptions {
     sourcemap?: boolean;
     /** Options for the lazy-routes SSR metadata transformer. Omit to skip. */
     lazyRoutes?: LazyRoutesTransformOptions;
+    /** Callback for processing web worker entry points. Omit to skip. */
+    processWebWorker?: WebWorkerFileProcessor;
 }
 /**
  * Runs enabled Angular Oxc + MagicString source transformations in a single parse pass.

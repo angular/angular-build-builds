@@ -13,6 +13,7 @@ const node_module_1 = require("node:module");
 const node_path_1 = require("node:path");
 const source_map_1 = require("../../../utils/source-map");
 const lazy_routes_transformer_1 = require("./lazy-routes-transformer");
+const web_worker_transformer_1 = require("./web-worker-transformer");
 let localRequire;
 let oxcParserModule;
 let remappingFn;
@@ -37,7 +38,8 @@ function getRemapping() {
  */
 function transformAngularCode(filename, code, options) {
     const checkLazyRoutes = !!options.lazyRoutes && (0, lazy_routes_transformer_1.mightContainLazyRoutes)(code);
-    if (!checkLazyRoutes) {
+    const checkWebWorker = !!options.processWebWorker && (0, web_worker_transformer_1.mightContainWebWorker)(code);
+    if (!checkLazyRoutes && !checkWebWorker) {
         return code;
     }
     const inputSourceMap = options.sourcemap ? (0, source_map_1.loadInputSourceMap)(filename, code) : undefined;
@@ -50,6 +52,10 @@ function transformAngularCode(filename, code, options) {
     if (parseResult.errors.length > 0) {
         // Avoid editing a partially recovered AST; leave the code unchanged for downstream
         // tooling (e.g., esbuild) to report the syntax errors.
+        // NOTE: If the code is valid for TypeScript/esbuild but rejected by oxc, the enabled
+        // transforms are skipped silently. For web workers this means the worker is not bundled
+        // and the original URL is emitted, failing only at runtime.
+        // TODO: Report a warning (e.g., via `EmitFileResult`) when transforms are skipped here.
         return code;
     }
     const source = new magic_string_1.MagicString(strippedCode);
@@ -65,6 +71,9 @@ function transformAngularCode(filename, code, options) {
     };
     if (checkLazyRoutes && options.lazyRoutes) {
         (0, lazy_routes_transformer_1.applyLazyRoutesTransform)(context, options.lazyRoutes);
+    }
+    if (checkWebWorker && options.processWebWorker) {
+        (0, web_worker_transformer_1.applyWebWorkerTransform)(context, options.processWebWorker);
     }
     if (!source.hasChanged()) {
         return code;

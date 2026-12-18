@@ -20,7 +20,6 @@ const profiling_1 = require("../../../utils/profiling");
 const angular_host_1 = require("../angular-host");
 const jit_bootstrap_transformer_1 = require("../transformers/jit-bootstrap-transformer");
 const transform_1 = require("../transformers/transform");
-const web_worker_transformer_1 = require("../transformers/web-worker-transformer");
 const angular_compilation_1 = require("./angular-compilation");
 const hmr_candidates_1 = require("./hmr-candidates");
 const typescript_compilation_1 = require("./typescript-compilation");
@@ -66,20 +65,20 @@ class AngularCompilationState {
     typeScriptProgram;
     affectedFiles;
     templateDiagnosticsOptimization;
-    webWorkerTransform;
+    processWebWorker;
     useTypeScriptTranspilation;
     diagnosticCache;
     declarationDiagnostics;
     filesWithoutDtsSignature;
     useFallbackRootNames;
     emittedDtsSourceFiles;
-    constructor(angularProgram, compilerHost, typeScriptProgram, affectedFiles, templateDiagnosticsOptimization, webWorkerTransform, useTypeScriptTranspilation, diagnosticCache = new WeakMap(), declarationDiagnostics = new WeakMap(), filesWithoutDtsSignature = new Set(), useFallbackRootNames = false, emittedDtsSourceFiles = new WeakSet()) {
+    constructor(angularProgram, compilerHost, typeScriptProgram, affectedFiles, templateDiagnosticsOptimization, processWebWorker, useTypeScriptTranspilation, diagnosticCache = new WeakMap(), declarationDiagnostics = new WeakMap(), filesWithoutDtsSignature = new Set(), useFallbackRootNames = false, emittedDtsSourceFiles = new WeakSet()) {
         this.angularProgram = angularProgram;
         this.compilerHost = compilerHost;
         this.typeScriptProgram = typeScriptProgram;
         this.affectedFiles = affectedFiles;
         this.templateDiagnosticsOptimization = templateDiagnosticsOptimization;
-        this.webWorkerTransform = webWorkerTransform;
+        this.processWebWorker = processWebWorker;
         this.useTypeScriptTranspilation = useTypeScriptTranspilation;
         this.diagnosticCache = diagnosticCache;
         this.declarationDiagnostics = declarationDiagnostics;
@@ -267,7 +266,7 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
                 }
             }
         }
-        this.#state = new AngularCompilationState(angularProgram, host, typeScriptProgram, affectedFiles, affectedFiles.size === 1 ? OptimizeFor.SingleFile : OptimizeFor.WholeProgram, (0, web_worker_transformer_1.createWorkerTransformer)(hostOptions.processWebWorker.bind(hostOptions)), useTypeScriptTranspilation, this.#state?.diagnosticCache, this.#state?.declarationDiagnostics, filesWithoutDtsSignature, useFallbackRootNames, this.#state?.emittedDtsSourceFiles);
+        this.#state = new AngularCompilationState(angularProgram, host, typeScriptProgram, affectedFiles, affectedFiles.size === 1 ? OptimizeFor.SingleFile : OptimizeFor.WholeProgram, hostOptions.processWebWorker.bind(hostOptions), useTypeScriptTranspilation, this.#state?.diagnosticCache, this.#state?.declarationDiagnostics, filesWithoutDtsSignature, useFallbackRootNames, this.#state?.emittedDtsSourceFiles);
         return {
             compilerOptions,
             referencedFiles,
@@ -367,15 +366,18 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
     }
     emitAffectedFiles() {
         (0, node_assert_1.default)(this.#state, 'Angular compilation must be initialized prior to emitting files.');
-        const { angularCompiler, compilerHost, declarationDiagnostics, emittedDtsSourceFiles, typeScriptProgram, webWorkerTransform, useTypeScriptTranspilation, } = this.#state;
+        const { angularCompiler, compilerHost, declarationDiagnostics, emittedDtsSourceFiles, typeScriptProgram, processWebWorker, useTypeScriptTranspilation, } = this.#state;
         const compilerOptions = typeScriptProgram.getCompilerOptions();
         const emitDeclarations = !!compilerOptions.declaration;
         const buildInfoFilename = compilerOptions.tsBuildInfoFile ?? '.tsbuildinfo';
-        const postEmitTransformOptions = !emitDeclarations && !this.browserOnlyBuild
+        const postEmitTransformOptions = !emitDeclarations
             ? {
                 isJavaScript: useTypeScriptTranspilation,
                 sourcemap: !!compilerOptions.inlineSourceMap,
-                lazyRoutes: (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
+                processWebWorker,
+                lazyRoutes: this.browserOnlyBuild
+                    ? undefined
+                    : (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
             }
             : undefined;
         const emittedFiles = new Map();
@@ -409,7 +411,7 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
         const transformers = angularCompiler.prepareEmit().transformers;
         if (!emitDeclarations) {
             transformers.before ??= [];
-            transformers.before.push((0, jit_bootstrap_transformer_1.replaceBootstrap)(() => typeScriptProgram.getProgram().getTypeChecker()), webWorkerTransform);
+            transformers.before.push((0, jit_bootstrap_transformer_1.replaceBootstrap)(() => typeScriptProgram.getProgram().getTypeChecker()));
         }
         else if (transformers.before?.length && transformers.afterDeclarations?.length) {
             ensurePreDeclarationTransformers(transformers);

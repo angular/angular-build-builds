@@ -50,7 +50,6 @@ const profiling_1 = require("../../../utils/profiling");
 const angular_host_1 = require("../angular-host");
 const jit_resource_transformer_1 = require("../transformers/jit-resource-transformer");
 const transform_1 = require("../transformers/transform");
-const web_worker_transformer_1 = require("../transformers/web-worker-transformer");
 const angular_compilation_1 = require("./angular-compilation");
 const typescript_compilation_1 = require("./typescript-compilation");
 class JitCompilationState {
@@ -58,13 +57,13 @@ class JitCompilationState {
     typeScriptProgram;
     constructorParametersDownlevelTransform;
     replaceResourcesTransform;
-    webWorkerTransform;
-    constructor(compilerHost, typeScriptProgram, constructorParametersDownlevelTransform, replaceResourcesTransform, webWorkerTransform) {
+    processWebWorker;
+    constructor(compilerHost, typeScriptProgram, constructorParametersDownlevelTransform, replaceResourcesTransform, processWebWorker) {
         this.compilerHost = compilerHost;
         this.typeScriptProgram = typeScriptProgram;
         this.constructorParametersDownlevelTransform = constructorParametersDownlevelTransform;
         this.replaceResourcesTransform = replaceResourcesTransform;
-        this.webWorkerTransform = webWorkerTransform;
+        this.processWebWorker = processWebWorker;
     }
 }
 class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
@@ -86,7 +85,7 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
         const host = (0, angular_host_1.createAngularCompilerHost)(typescript_1.default, compilerOptions, hostOptions, undefined, this.sourceFiles);
         // Create the TypeScript Program
         const typeScriptProgram = (0, profiling_1.profileSync)('TS_CREATE_PROGRAM', () => typescript_1.default.createEmitAndSemanticDiagnosticsBuilderProgram(rootNames, compilerOptions, host, this.#state?.typeScriptProgram ?? typescript_1.default.readBuilderProgram(compilerOptions, host), configurationDiagnostics));
-        this.#state = new JitCompilationState(host, typeScriptProgram, constructorParametersDownlevelTransform(typeScriptProgram.getProgram()), (0, jit_resource_transformer_1.createJitResourceTransformer)(() => typeScriptProgram.getProgram().getTypeChecker()), (0, web_worker_transformer_1.createWorkerTransformer)(hostOptions.processWebWorker.bind(hostOptions)));
+        this.#state = new JitCompilationState(host, typeScriptProgram, constructorParametersDownlevelTransform(typeScriptProgram.getProgram()), (0, jit_resource_transformer_1.createJitResourceTransformer)(() => typeScriptProgram.getProgram().getTypeChecker()), hostOptions.processWebWorker.bind(hostOptions));
         const referencedFiles = [
             ...tsConfigFiles,
             ...typeScriptProgram.getSourceFiles().map((sourceFile) => sourceFile.fileName),
@@ -111,16 +110,17 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
     }
     emitAffectedFiles() {
         (0, node_assert_1.default)(this.#state, 'Compilation must be initialized prior to emitting files.');
-        const { compilerHost, typeScriptProgram, constructorParametersDownlevelTransform, replaceResourcesTransform, webWorkerTransform, } = this.#state;
+        const { compilerHost, typeScriptProgram, constructorParametersDownlevelTransform, replaceResourcesTransform, processWebWorker, } = this.#state;
         const compilerOptions = typeScriptProgram.getCompilerOptions();
         const buildInfoFilename = compilerOptions.tsBuildInfoFile ?? '.tsbuildinfo';
-        const postEmitTransformOptions = !this.browserOnlyBuild
-            ? {
-                isJavaScript: true,
-                sourcemap: !!compilerOptions.inlineSourceMap,
-                lazyRoutes: (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
-            }
-            : undefined;
+        const postEmitTransformOptions = {
+            isJavaScript: true,
+            sourcemap: !!compilerOptions.inlineSourceMap,
+            processWebWorker,
+            lazyRoutes: this.browserOnlyBuild
+                ? undefined
+                : (0, typescript_compilation_1.createLazyRoutesTransformOptions)(compilerOptions, compilerHost),
+        };
         const emittedFiles = [];
         const writeFileCallback = (filename, contents, _a, _b, sourceFiles) => {
             if (!sourceFiles?.length && filename.endsWith(buildInfoFilename)) {
@@ -130,17 +130,13 @@ class JitCompilation extends typescript_compilation_1.TypeScriptCompilation {
             }
             (0, node_assert_1.default)(sourceFiles?.length === 1, 'Invalid TypeScript program emit for ' + filename);
             const sourceFilename = sourceFiles[0].fileName;
-            const emittedContents = !filename.endsWith('.map') && postEmitTransformOptions
-                ? (0, transform_1.transformAngularCode)(sourceFilename, contents, postEmitTransformOptions)
-                : contents;
+            const emittedContents = filename.endsWith('.map')
+                ? contents
+                : (0, transform_1.transformAngularCode)(sourceFilename, contents, postEmitTransformOptions);
             emittedFiles.push({ filename: sourceFilename, contents: emittedContents });
         };
         const transformers = {
-            before: [
-                replaceResourcesTransform,
-                constructorParametersDownlevelTransform,
-                webWorkerTransform,
-            ],
+            before: [replaceResourcesTransform, constructorParametersDownlevelTransform],
         };
         // TypeScript will loop until there are no more affected files in the program
         while (typeScriptProgram.emitNextAffectedFile(writeFileCallback, undefined, undefined, transformers)) {
