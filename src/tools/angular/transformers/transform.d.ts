@@ -12,6 +12,8 @@ export interface AngularTransformOptions {
     isJavaScript?: boolean;
     /** Whether to emit or remap an inline base64 sourcemap when edits are made. */
     sourcemap?: boolean;
+    /** Whether to replace `platformBrowserDynamic` calls with `platformBrowser` for AOT. */
+    replaceBootstrap?: boolean;
     /** Options for the lazy-routes SSR metadata transformer. Omit to skip. */
     lazyRoutes?: LazyRoutesTransformOptions;
     /** Callback for processing web worker entry points. Omit to skip. */

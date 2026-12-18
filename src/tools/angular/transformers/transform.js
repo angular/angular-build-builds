@@ -12,6 +12,7 @@ const magic_string_1 = require("magic-string");
 const node_module_1 = require("node:module");
 const node_path_1 = require("node:path");
 const source_map_1 = require("../../../utils/source-map");
+const jit_bootstrap_transformer_1 = require("./jit-bootstrap-transformer");
 const lazy_routes_transformer_1 = require("./lazy-routes-transformer");
 const web_worker_transformer_1 = require("./web-worker-transformer");
 let localRequire;
@@ -37,14 +38,15 @@ function getRemapping() {
  * tokens match.
  */
 function transformAngularCode(filename, code, options) {
+    const checkBootstrap = !!options.replaceBootstrap && (0, jit_bootstrap_transformer_1.mightContainJitBootstrap)(code);
     const checkLazyRoutes = !!options.lazyRoutes && (0, lazy_routes_transformer_1.mightContainLazyRoutes)(code);
     const checkWebWorker = !!options.processWebWorker && (0, web_worker_transformer_1.mightContainWebWorker)(code);
-    if (!checkLazyRoutes && !checkWebWorker) {
+    if (!checkBootstrap && !checkLazyRoutes && !checkWebWorker) {
         return code;
     }
     const inputSourceMap = options.sourcemap ? (0, source_map_1.loadInputSourceMap)(filename, code) : undefined;
     const strippedCode = (0, source_map_1.removeSourceMappingURL)(code);
-    const { parseSync, Visitor } = getOxcParser();
+    const { parseSync, Visitor, visitorKeys } = getOxcParser();
     const parseResult = parseSync(filename, strippedCode, {
         lang: options.isJavaScript ? 'js' : undefined,
         sourceType: 'unambiguous',
@@ -66,9 +68,13 @@ function transformAngularCode(filename, code, options) {
         code: strippedCode,
         source,
         Visitor,
+        visitorKeys,
         getModule: () => (moduleInfo ??= parseResult.module),
         getProgram: () => (program ??= parseResult.program),
     };
+    if (checkBootstrap) {
+        (0, jit_bootstrap_transformer_1.applyJitBootstrapTransform)(context);
+    }
     if (checkLazyRoutes && options.lazyRoutes) {
         (0, lazy_routes_transformer_1.applyLazyRoutesTransform)(context, options.lazyRoutes);
     }

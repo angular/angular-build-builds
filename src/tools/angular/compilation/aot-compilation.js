@@ -18,7 +18,6 @@ const typescript_1 = __importDefault(require("typescript"));
 const environment_options_1 = require("../../../utils/environment-options");
 const profiling_1 = require("../../../utils/profiling");
 const angular_host_1 = require("../angular-host");
-const jit_bootstrap_transformer_1 = require("../transformers/jit-bootstrap-transformer");
 const transform_1 = require("../transformers/transform");
 const angular_compilation_1 = require("./angular-compilation");
 const hmr_candidates_1 = require("./hmr-candidates");
@@ -374,6 +373,7 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
             ? {
                 isJavaScript: useTypeScriptTranspilation,
                 sourcemap: !!compilerOptions.inlineSourceMap,
+                replaceBootstrap: true,
                 processWebWorker,
                 lazyRoutes: this.browserOnlyBuild
                     ? undefined
@@ -409,11 +409,7 @@ class AotCompilation extends typescript_compilation_1.TypeScriptCompilation {
             emittedFiles.set(targetFilename, { filename: targetFilename, contents: emittedContents });
         };
         const transformers = angularCompiler.prepareEmit().transformers;
-        if (!emitDeclarations) {
-            transformers.before ??= [];
-            transformers.before.push((0, jit_bootstrap_transformer_1.replaceBootstrap)(() => typeScriptProgram.getProgram().getTypeChecker()));
-        }
-        else if (transformers.before?.length && transformers.afterDeclarations?.length) {
+        if (emitDeclarations && transformers.before?.length && transformers.afterDeclarations?.length) {
             ensurePreDeclarationTransformers(transformers);
         }
         // Emit is handled in write file callback when using TypeScript
